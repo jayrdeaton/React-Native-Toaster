@@ -219,6 +219,83 @@ describe('custom card and text styles', () => {
   })
 })
 
+// A Paper theme's font (auto-paper's `fontFamily`, which @tastic/shell passes from a pack) reaches the toasts and the history list, laid
+// under labelStyle/captionStyle. Only the family: each text keeps its own size and weight. With no theme, or one without those variants,
+// nothing changes.
+describe('theme font', () => {
+  const colors = { background: '#fff', onSurface: '#000', surface: '#eee' }
+  const fonts = { bodyMedium: { fontFamily: 'Body' }, bodySmall: { fontFamily: 'Small' }, titleLarge: { fontFamily: 'Heading' } }
+  const fontPaper: PaperModule = {
+    Chip: ({ children }) => <>{children}</>,
+    Divider: () => <hr />,
+    Icon: () => null,
+    IconButton: () => null,
+    Portal: ({ children }) => <>{children}</>,
+    Surface: ({ children }) => <>{children}</>,
+    useTheme: () => ({ colors, fonts })
+  }
+
+  // A text's flattened style (the mocked Text's data-rn-style). The toast's own text is inside its swipe's wrapper; the mocked Modal draws
+  // the history list beside it whether open or not, so `history` looks outside every wrapper.
+  const styleOf = (container: Element, text: string, where: 'history' | 'toast' = 'toast') => {
+    const span = Array.from(container.querySelectorAll('span')).find((el) => el.textContent === text && Boolean(el.closest('[data-testid="swipe-to-dismiss"]')) === (where === 'toast'))
+    if (!span) throw new Error(`No ${where} text "${text}"`)
+    return JSON.parse(span.getAttribute('data-rn-style') ?? '{}')
+  }
+
+  it("draws the title in the theme's bodyMedium family and the caption in its bodySmall one, each keeping its own size and weight", () => {
+    const { container, getApi } = renderToaster(3, { paper: fontPaper })
+    act(() => getApi().info('Title', 'Caption'))
+
+    expect(styleOf(container, 'Title')).toEqual({ color: '#000', fontFamily: 'Body', fontSize: 14, lineHeight: 20 })
+    expect(styleOf(container, 'Caption')).toEqual({ color: '#000', fontFamily: 'Small', fontSize: 12, lineHeight: 16, opacity: 0.75 })
+  })
+
+  it("takes the font from the Toaster's own theme prop too, the fallback clear pill included", () => {
+    const { container, getApi } = renderToaster(3, {}, { theme: { colors, fonts } })
+    act(() => getApi().info('Title', 'Caption'))
+
+    expect(styleOf(container, 'Title')).toMatchObject({ fontFamily: 'Body' })
+    expect(styleOf(container, 'Caption')).toMatchObject({ fontFamily: 'Small' })
+    expect(styleOf(container, '✕', 'history')).toMatchObject({ fontFamily: 'Small', fontSize: 12 })
+  })
+
+  it('lets labelStyle and captionStyle win over the theme font', () => {
+    const { container, getApi } = renderToaster(3, { paper: fontPaper }, { captionStyle: { fontFamily: 'Caption' }, labelStyle: { fontFamily: 'Label' } })
+    act(() => getApi().info('Title', 'Caption'))
+
+    expect(styleOf(container, 'Title')).toMatchObject({ fontFamily: 'Label', fontSize: 14 })
+    expect(styleOf(container, 'Caption')).toMatchObject({ fontFamily: 'Caption', fontSize: 12 })
+  })
+
+  it.each([
+    ['no theme', {}, {}],
+    ['a Paper theme with no fonts', { paper: { ...fontPaper, useTheme: () => ({ colors }) } }, {}],
+    ['an MD2-shaped theme', {}, { theme: { colors, fonts: { regular: { fontFamily: 'Regular' } } } }]
+  ])('leaves the text as it was with %s', (_, providerProps: Partial<ToastProviderProps>, toasterProps: Partial<ComponentProps<typeof Toaster>>) => {
+    const { container, getApi } = renderToaster(3, providerProps, toasterProps)
+    act(() => getApi().info('Title', 'Caption'))
+
+    expect(styleOf(container, 'Title')).toEqual({ color: expect.any(String), fontSize: 14, lineHeight: 20 })
+    expect(styleOf(container, 'Caption')).toEqual({ color: expect.any(String), fontSize: 12, lineHeight: 16, opacity: 0.75 })
+    expect(styleOf(container, 'Toast History', 'history')).not.toHaveProperty('fontFamily')
+  })
+
+  it("draws the history list in the injected Paper theme's font, each text keeping its own size and weight", () => {
+    const { container, getApi } = renderToaster(3, { paper: fontPaper })
+    act(() => getApi().info('Title', 'Caption'))
+    const time = new Date(getApi().history[0].createdAt).toLocaleTimeString()
+
+    expect(styleOf(container, 'Toast History', 'history')).toMatchObject({ fontFamily: 'Heading', fontSize: 18, fontWeight: '600' })
+    expect(styleOf(container, 'Title', 'history')).toMatchObject({ fontFamily: 'Body', fontSize: 14 })
+    expect(styleOf(container, 'Caption', 'history')).toMatchObject({ fontFamily: 'Small', fontSize: 12 })
+    expect(styleOf(container, time, 'history')).toMatchObject({ fontFamily: 'Small', fontSize: 11 })
+
+    act(() => getApi().clearHistory())
+    expect(styleOf(container, 'No history', 'history')).toMatchObject({ fontFamily: 'Body', fontSize: 14 })
+  })
+})
+
 // `overrides.onPress` makes a toast's card a button: a tap calls it and dismisses the toast. The press sits inside the swipe's wrapper and
 // outside the card (a host's own Card too), so it moves with the card, and the swipe's own guard keeps a swipe from pressing it (on native
 // gesture-handler cancels the press once the pan takes the touch, on the web the wrapper eats the click; both @rific/gestures'). The mocked

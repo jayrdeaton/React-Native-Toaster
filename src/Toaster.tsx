@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { HistoryModal } from './HistoryModal'
 import { exitsOutward, toastEntering, toastExiting } from './motion'
 import { computeStackOffsets } from './stackLayout'
+import { themeFont } from './themeFont'
 import type { Toast, ToastLevel } from './Toast'
 import { LEVEL_COLORS, toastLabel } from './Toast'
 import { type PaperModule, type PressableComponent, useToastContext } from './ToastContext'
@@ -26,7 +27,15 @@ const pressFeedback = ({ pressed }: PressableStateCallbackType) => (pressed ? st
 
 type IconComponentProps = { color?: string; name: string; size?: number }
 
-export type PaperTheme = { colors: { background: string; onSurface: string; surface: string } }
+type PaperThemeFont = { fontFamily?: string }
+
+export type PaperTheme = {
+  colors: { background: string; onSurface: string; surface: string }
+  /** An MD3 theme's typescale. The toasts and the history list take their font family from it (see themeFont.ts), e.g. the one
+   * auto-paper's `fontFamily` sets on every variant; an MD2 theme has none of these variants and leaves the system font. The index
+   * signature keeps any Paper theme's `fonts` assignable (an MD2 theme's shares no key with these three). */
+  fonts?: { [variant: string]: PaperThemeFont | undefined; bodyMedium?: PaperThemeFont; bodySmall?: PaperThemeFont; titleLarge?: PaperThemeFont }
+}
 
 /** What a custom `Card` is handed: the card's own layout (a row with its padding, corner radius and side margins, `toastStyle` merged in, and
  * `backgroundColor` when that prop is set), the toast's icon and text to lay out in it, and the toast itself. */
@@ -105,6 +114,9 @@ const ToastItem = memo(({ backgroundColor, Card, captionStyle, duration, Icon, l
 
   const effectiveBg = backgroundColor ?? theme?.colors.surface ?? fallback.surface
   const effectiveText = textColor ?? theme?.colors.onSurface ?? fallback.text
+  // The theme's font (a pack's, through auto-paper's fontFamily), under labelStyle/captionStyle so a host's own still wins
+  const labelFont = themeFont(theme, 'bodyMedium')
+  const captionFont = themeFont(theme, 'bodySmall')
 
   const handleDismiss = useCallback(() => onDismiss(toast.id), [onDismiss, toast.id])
   const handleLayout = useCallback((e: LayoutChangeEvent) => onMeasure(toast.id, e.nativeEvent.layout.height), [onMeasure, toast.id])
@@ -146,11 +158,11 @@ const ToastItem = memo(({ backgroundColor, Card, captionStyle, duration, Icon, l
     <>
       {icon}
       <View style={styles.textColumn}>
-        <Text numberOfLines={2} style={[styles.label, { color: effectiveText }, labelStyle]}>
+        <Text numberOfLines={2} style={[styles.label, { color: effectiveText }, labelFont, labelStyle]}>
           {toast.title ?? toast.caption}
         </Text>
         {toast.title && toast.caption ? (
-          <Text numberOfLines={3} style={[styles.caption, { color: effectiveText }, captionStyle]}>
+          <Text numberOfLines={3} style={[styles.caption, { color: effectiveText }, captionFont, captionStyle]}>
             {toast.caption}
           </Text>
         ) : null}
@@ -216,6 +228,7 @@ export const Toaster = ({ backgroundColor, Card, captionStyle, clearButton, dura
   const badgeTextColor = resolvedTheme?.colors.onSurface ?? fallback.text
   const modalBg = backgroundColor ?? resolvedTheme?.colors.background ?? fallback.background
   const modalText = textColor ?? resolvedTheme?.colors.onSurface ?? fallback.text
+  const badgeFont = themeFont(resolvedTheme, 'bodySmall')
 
   const mergedColors = useMemo(() => ({ ...LEVEL_COLORS, ...levelColors }), [levelColors])
   const effectiveLevelIcons = levelIcons ?? (paper ? DEFAULT_LEVEL_ICONS : undefined)
@@ -298,7 +311,7 @@ export const Toaster = ({ backgroundColor, Card, captionStyle, clearButton, dura
         </paper.Chip>
       ) : (
         <Pressable onPress={handleHistoryPress} style={[styles.badgePill, styles.badgePillShadow, { backgroundColor: badgeBg }]}>
-          <Text style={[styles.badgeText, { color: badgeTextColor }]}>history</Text>
+          <Text style={[styles.badgeText, { color: badgeTextColor }, badgeFont]}>history</Text>
         </Pressable>
       )
     ) : null
@@ -308,7 +321,7 @@ export const Toaster = ({ backgroundColor, Card, captionStyle, clearButton, dura
     </paper.Chip>
   ) : (
     <Pressable onPress={handleClearPress} style={[styles.badgePill, styles.badgePillShadow, { backgroundColor: badgeBg }]}>
-      <Text style={[styles.badgeText, { color: badgeTextColor }]}>✕</Text>
+      <Text style={[styles.badgeText, { color: badgeTextColor }, badgeFont]}>✕</Text>
     </Pressable>
   )
   const resolvedHistoryButton = historyButton === undefined ? defaultHistoryButton : historyButton

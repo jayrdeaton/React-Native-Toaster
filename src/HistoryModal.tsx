@@ -2,6 +2,7 @@ import type { ComponentType, ReactNode } from 'react'
 import { FlatList, Modal, type PressableStateCallbackType, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { themeFont } from './themeFont'
 import type { Toast, ToastLevel } from './Toast'
 import { LEVEL_COLORS, toastLabel } from './Toast'
 import { useToastContext } from './ToastContext'
@@ -34,13 +35,18 @@ const pressedRow = ({ pressed }: PressableStateCallbackType) => [styles.item, pr
 
 const HistoryContent = ({ backgroundColor, levelColors, style, textColor }: HistoryContentProps) => {
   const { clearHistory, closeHistory, dismiss, history } = useToast()
-  const { paper, Pressable } = useToastContext()
+  const { paper, paperTheme, Pressable } = useToastContext()
   const insets = useSafeAreaInsets()
   const fallback = useFallbackColors()
 
   const mergedColors = { ...LEVEL_COLORS, ...levelColors }
   const bg = backgroundColor ?? fallback.surface
   const text = textColor ?? fallback.text
+  // The injected Paper theme's font, as the toasts take it. Only with `paper` injected, so the fallback header buttons (drawn without it) never
+  // have one to take.
+  const bodyFont = themeFont(paperTheme, 'bodyMedium')
+  const smallFont = themeFont(paperTheme, 'bodySmall')
+  const titleFont = themeFont(paperTheme, 'titleLarge')
 
   const divider = paper ? <paper.Divider /> : <View style={[styles.divider, { backgroundColor: text + '22' }]} />
 
@@ -57,9 +63,9 @@ const HistoryContent = ({ backgroundColor, levelColors, style, textColor }: Hist
       <>
         <View style={[styles.indicator, { backgroundColor: mergedColors[item.level] }]} />
         <View style={styles.itemContent}>
-          <Text style={[styles.itemTitle, { color: text }]}>{item.title ?? item.caption}</Text>
-          {item.title && item.caption ? <Text style={[styles.itemCaption, { color: text }]}>{item.caption}</Text> : null}
-          <Text style={[styles.itemTime, { color: text }]}>{new Date(item.createdAt).toLocaleTimeString()}</Text>
+          <Text style={[styles.itemTitle, { color: text }, bodyFont]}>{item.title ?? item.caption}</Text>
+          {item.title && item.caption ? <Text style={[styles.itemCaption, { color: text }, smallFont]}>{item.caption}</Text> : null}
+          <Text style={[styles.itemTime, { color: text }, smallFont]}>{new Date(item.createdAt).toLocaleTimeString()}</Text>
         </View>
       </>
     )
@@ -77,7 +83,7 @@ const HistoryContent = ({ backgroundColor, levelColors, style, textColor }: Hist
     data: history,
     ItemSeparatorComponent: () => divider,
     keyExtractor: (item: (typeof history)[0]) => item.id,
-    ListEmptyComponent: <Text style={[styles.emptyText, { color: text }]}>No history</Text>,
+    ListEmptyComponent: <Text style={[styles.emptyText, { color: text }, bodyFont]}>No history</Text>,
     renderItem
   }
 
@@ -91,7 +97,7 @@ const HistoryContent = ({ backgroundColor, levelColors, style, textColor }: Hist
             <Text style={[styles.close, { color: text }]}>↓</Text>
           </Pressable>
         )}
-        <Text style={[styles.title, { color: text }]}>Toast History</Text>
+        <Text style={[styles.title, { color: text }, titleFont]}>Toast History</Text>
         {history.length > 0 ? (
           paper ? (
             <paper.IconButton icon='delete-sweep' onPress={clearHistory} />

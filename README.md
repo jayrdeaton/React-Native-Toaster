@@ -20,6 +20,7 @@ Stacking, animated toast notifications for React Native. Toasts stack on top of 
 - Optional injected `Pressable` (e.g. `@rific/feedback-press`'s, for a haptic on touch-down) used for every tap the package draws
 - No Portal dependency, place `<Toaster />` wherever you want it
 - Optional `react-native-paper` integration, inject it into `ToastProvider` to upgrade cards, buttons, and dividers to Paper components
+- Draws in your Paper theme's font: a font family set on the theme (e.g. `@rific/auto-paper`'s `fontFamily`) reaches every toast and the history list
 
 ## Installation
 
@@ -169,7 +170,7 @@ useUpdateErrorToast(title?: string): (message: string) => void
 | `levelColors` | `Partial<Record<ToastLevel, string>>` | - | Override the color per level. |
 | `Icon` | `ComponentType<{ name, size?, color? }>` | - | Icon component from any vector icon library. |
 | `levelIcons` | `Partial<Record<ToastLevel, string>>` | - | Icon name per level, passed to `Icon`. |
-| `theme` | `PaperTheme` | - | Paper theme object (`{ colors: { background, surface, onSurface } }`). Derives `backgroundColor` and `textColor` when set. |
+| `theme` | `PaperTheme` | the injected Paper's theme | Paper theme object (`{ colors: { background, surface, onSurface }, fonts? }`). Derives `backgroundColor` and `textColor` when set, and the text's font family (see [Your theme's font](#your-themes-font)). |
 | `surfaceElevation` | `0 \| 1 \| 2 \| 3 \| 4 \| 5` | `1` | Paper `Surface` elevation. Only used when `paper` is injected into `ToastProvider`. |
 | `historyModal` | `ReactNode` | `<HistoryModal />` | Override the default history modal with a custom component. Pass `null` to render nothing. |
 | `onHistoryPress` | `() => void` | - | Custom handler for the built-in history button. Defaults to opening the built-in `HistoryModal`. Ignored if `historyButton` is set, since you own the press handling then. |
@@ -177,8 +178,8 @@ useUpdateErrorToast(title?: string): (message: string) => void
 | `clearButton` | `ReactNode` | built-in chip/pill | Replace the "clear" stack control with your own node. Pass `null` to hide it. |
 | `toastStyle` | `ViewStyle` | - | Style applied to each toast card. |
 | `Card` | `ComponentType<ToastCardProps>` | - | Draws each toast's card in place of the built-in one. See [Custom card](#custom-card). |
-| `labelStyle` | `StyleProp<TextStyle>` | - | Merged over the title's built-in style (14/20 in the text color), e.g. to set your app's font. |
-| `captionStyle` | `StyleProp<TextStyle>` | - | Merged over the caption's built-in style (12/16, the text color at 75% opacity). |
+| `labelStyle` | `StyleProp<TextStyle>` | - | Merged over the title's built-in style (14/20 in the text color, in the theme's font when there is one), e.g. to set a font of its own. |
+| `captionStyle` | `StyleProp<TextStyle>` | - | Merged over the caption's built-in style (12/16, the text color at 75% opacity, in the theme's font when there is one). |
 | `wrapperStyle` | `ViewStyle` | - | Style applied to the outer stack container. |
 | `stack` | `string` | - | Shows only the toasts sent to this stack, for a second Toaster beside the main one. See [A Toaster per player](#a-toaster-per-player). |
 | `renderFrame` | `(stack: ReactNode) => ReactNode` | - | Lays the stack inside a frame of your own, inside the Portal when `paper` is injected, e.g. one turned to face a player. See [A Toaster per player](#a-toaster-per-player). |
@@ -230,6 +231,17 @@ const BlurCard = ({ children, style }: ToastCardProps) => (
 
 <Toaster Card={BlurCard} labelStyle={{ fontFamily: 'Inter-Medium' }} textColor='#fff' />
 ```
+
+### Your theme's font
+
+With a Paper theme, from `paper` injected into `ToastProvider` or the Toaster's own `theme`, each toast's text is drawn in the theme's font family: the title in its `bodyMedium` family, the caption in its `bodySmall` one. A font set once on the theme, such as `@rific/auto-paper`'s `fontFamily` (which sets it on every variant), reaches the toasts with nothing passed to the Toaster.
+
+- **Only the family:** each text keeps its own size and weight.
+- **`labelStyle` and `captionStyle` still win**, laid over the theme's font.
+- **The history list** takes the injected Paper theme's font the same way, its heading in the `titleLarge` family.
+- **With Paper's default theme** that's the font Paper's own `Text` draws in, so the toasts match the rest of the app; on the web it's Paper's Roboto-first stack rather than the browser's system font.
+- **A Toaster drawn without `paper`** (to keep it out of Paper's Portal, say) can still take it: pass Paper's `useTheme()` as `theme`, which sets the toasts' colors from the theme too.
+- **No theme**, or an MD2 theme (which has no `bodyMedium`/`bodySmall`), leaves the text in the system font as before.
 
 ### Captions and images
 
@@ -401,7 +413,7 @@ import { HistoryModal } from '@rific/toaster'
 | `style` | `ViewStyle` | - | Style applied to the modal container. |
 | `Container` | `ComponentType<HistoryContainerProps>` | vanilla `Modal` | Swap out the presentation wrapper (see below). |
 
-When `paper` is injected into `ToastProvider`, the Done button, Clear history button, and row dividers are upgraded to Paper components automatically.
+When `paper` is injected into `ToastProvider`, the Done button, Clear history button, and row dividers are upgraded to Paper components automatically, and the text is drawn in the Paper theme's font family (see [Your theme's font](#your-themes-font)).
 
 A toast sent with `onPress` is a pressable row here: a tap closes the history, dismisses the toast if it's still up, and calls `onPress` (see [Tapping a toast](#tapping-a-toast)).
 
@@ -436,7 +448,9 @@ Inject `react-native-paper` into `ToastProvider` (`<ToastProvider paper={RNPaper
 | Manual portal wrapping | Automatic `Portal` wrapping |
 | No icon adapter | `Icon` adapter wired automatically |
 
-Pass a `theme` prop to `<Toaster />` to derive colors from your Paper theme automatically:
+The toasts and the history list are drawn in the Paper theme's font family (see [Your theme's font](#your-themes-font)).
+
+Pass a `theme` prop to `<Toaster />` to derive colors and the font from a Paper theme of your choosing (the injected Paper's own theme is the default):
 
 ```tsx
 import { useTheme } from 'react-native-paper'
