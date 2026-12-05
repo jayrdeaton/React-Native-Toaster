@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 import { Pressable, type PressableProps } from 'react-native'
 import { FadeInDown, FadeInUp, FadeOutDown, FadeOutUp } from 'react-native-reanimated'
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context'
 
 import { lastToastMotion } from '../__mocks__/react-native-reanimated'
 import { LEVEL_COLORS } from '../Toast'
@@ -518,6 +519,36 @@ describe('stacks', () => {
         .getAllByTestId('swipe-to-dismiss')
         .map((el) => el.textContent)
     ).toEqual(['First Goal'])
+  })
+
+  // A frame turned 180 to face a player across a phone: its bottom edge is the screen's top, so it hands the stack the window's top inset
+  // (the Dynamic Island's) as its bottom. The stack reads the insets inside the frame, not the window's (PuckTastic's player 2, 2026-12-05).
+  it("places the stack with the insets its frame provides, not the window's", () => {
+    const window = { bottom: 34, left: 0, right: 0, top: 62 }
+    const turned = { bottom: 62, left: 0, right: 0, top: 34 }
+    const frameWith = (insets: typeof window) => (stack: ReactNode) => <SafeAreaInsetsContext.Provider value={insets}>{stack}</SafeAreaInsetsContext.Provider>
+    const placed = () => JSON.parse(screen.getByTestId('toast-stack').getAttribute('data-rn-style') ?? '{}')
+    const Harness = ({ position }: { position: 'bottom' | 'top' }) => {
+      const api = useToast()
+      useEffect(() => {
+        api.success('First Goal', undefined, undefined, { stack: 'seat-2' })
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [])
+      return <Toaster keyboardAware={false} position={position} renderFrame={frameWith(turned)} stack='seat-2' />
+    }
+    const at = (position: 'bottom' | 'top') => (
+      <SafeAreaInsetsContext.Provider value={window}>
+        <ToastProvider>
+          <Harness position={position} />
+        </ToastProvider>
+      </SafeAreaInsetsContext.Provider>
+    )
+
+    const { unmount } = render(at('bottom'))
+    expect(placed()).toMatchObject({ bottom: 62 })
+    unmount()
+    render(at('top'))
+    expect(placed()).toMatchObject({ top: 34 })
   })
 
   it('clears only its own stack from its clear control', () => {

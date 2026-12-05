@@ -1,7 +1,7 @@
 import { SwipeToDismiss } from '@rific/gestures'
 import { type ComponentType, memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Image, type LayoutChangeEvent, type PressableStateCallbackType, type StyleProp, StyleSheet, Text, type TextStyle, View, type ViewStyle } from 'react-native'
-import Animated, { LinearTransition, useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated'
+import Animated, { LinearTransition, type SharedValue, useAnimatedKeyboard, useAnimatedStyle } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { HistoryModal } from './HistoryModal'
@@ -205,13 +205,39 @@ const ToastItem = memo(({ backgroundColor, Card, captionStyle, duration, Icon, l
 })
 ToastItem.displayName = 'ToastItem'
 
+type ToastStackProps = {
+  children: ReactNode
+  keyboardAware: boolean
+  keyboardHeight: SharedValue<number>
+  keyboardOffset: number
+  position: 'bottom' | 'top'
+  wrapperStyle?: StyleProp<ViewStyle>
+}
+
+// The stack, placed against the edges of what it's drawn in with the safe-area insets it reads there: inside a host's `renderFrame`, the
+// frame's own. A frame turned to face a player across the table provides the insets remapped onto its edges, so the stack keeps clear of
+// the screen edge that player faces (the Dynamic Island, for the top half of a phone). Read in the Toaster itself, outside the frame, they
+// were the window's whatever the frame said, and a turned stack sat under the island (PuckTastic's player 2, 2026-12-05). The keyboard's
+// height is still read once in the Toaster, which is always mounted, so it's known before a toast shows.
+const ToastStack = ({ children, keyboardAware, keyboardHeight, keyboardOffset, position, wrapperStyle }: ToastStackProps) => {
+  const insets = useSafeAreaInsets()
+  const stackStyle = useAnimatedStyle(() => ({
+    bottom: position === 'bottom' ? Math.max(insets.bottom, keyboardAware ? keyboardHeight.value : 0) + keyboardOffset : undefined,
+    top: position === 'top' ? insets.top : undefined
+  }))
+  return (
+    <Animated.View pointerEvents='box-none' style={[styles.stack, stackStyle, wrapperStyle]} testID='toast-stack'>
+      {children}
+    </Animated.View>
+  )
+}
+
 export const Toaster = ({ backgroundColor, Card, captionStyle, clearButton, duration = 7000, historyButton, historyModal, Icon, keyboardAware = true, keyboardOffset = 0, labelStyle, levelColors, levelIcons, limit = 3, onHistoryPress, position = 'bottom', renderFrame, stack: stackName, surfaceElevation, textColor, theme, toastStyle, wrapperStyle }: ToasterProps) => {
   const { clear, dismiss, history, historyVisible, openHistory, toasts } = useToast()
   const { dispatch, haptics, paper, paperTheme, Pressable } = useToastContext()
   // The stack this Toaster shows: its own name, or null (the main Toaster's, which every toast sent to no stack lands in).
   const ownStack = stackName ?? null
   const resolvedTheme = theme ?? paperTheme ?? undefined
-  const insets = useSafeAreaInsets()
   const knownIdsRef = useRef(new Set<string>())
   // Frame-accurate and UI-thread only: reanimated's own native listener drives `keyboard.height`
   // continuously through the OS keyboard's actual show/hide animation. The previous approach (a
@@ -251,11 +277,6 @@ export const Toaster = ({ backgroundColor, Card, captionStyle, clearButton, dura
   const handleMeasure = useCallback((id: string, height: number) => {
     setHeights((prev) => (prev[id] === height ? prev : { ...prev, [id]: height }))
   }, [])
-
-  const stackStyle = useAnimatedStyle(() => ({
-    bottom: position === 'bottom' ? Math.max(insets.bottom, keyboardAware ? keyboard.height.value : 0) + keyboardOffset : undefined,
-    top: position === 'top' ? insets.top : undefined
-  }))
 
   // Filtered before the limit, so another stack's toasts never take this one's places.
   const visibleToasts = useMemo(
@@ -331,7 +352,7 @@ export const Toaster = ({ backgroundColor, Card, captionStyle, clearButton, dura
   const resolvedHistoryModal = historyModal === undefined ? defaultHistoryModal : historyModal
 
   const stack = (
-    <Animated.View pointerEvents='box-none' style={[styles.stack, stackStyle, wrapperStyle]}>
+    <ToastStack keyboardAware={keyboardAware} keyboardHeight={keyboard.height} keyboardOffset={keyboardOffset} position={position} wrapperStyle={wrapperStyle}>
       <Animated.View layout={LinearTransition.duration(220)} style={[styles.stackControls, position === 'bottom' ? { bottom: totalStackHeight + 4 } : { top: totalStackHeight + 4 }]}>
         <Animated.View entering={toastEntering(position)} exiting={toastExiting(position, false)} style={styles.stackControlsRow}>
           <View style={styles.stackControlsLeft}>{resolvedHistoryButton}</View>
@@ -341,7 +362,7 @@ export const Toaster = ({ backgroundColor, Card, captionStyle, clearButton, dura
       {visibleToasts.map((toast, index) => (
         <ToastItem key={toast.id} backgroundColor={backgroundColor} Card={Card} captionStyle={captionStyle} duration={duration} Icon={Icon} labelStyle={labelStyle} levelColor={mergedColors[toast.level]} levelIcon={effectiveLevelIcons?.[toast.level]} offset={offsets[index]} onDismiss={dismiss} onMeasure={handleMeasure} outwardExit={exitsOutward(index, visibleToasts.length)} paper={paper} position={position} Pressable={Pressable} surfaceElevation={surfaceElevation} textColor={textColor} theme={resolvedTheme} toast={toast} toastStyle={toastStyle} />
       ))}
-    </Animated.View>
+    </ToastStack>
   )
 
   const framed = renderFrame ? renderFrame(stack) : stack
